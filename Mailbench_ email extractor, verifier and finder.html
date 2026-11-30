@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mailbench: extract, verify and find emails</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#f3f2ec;--panel:#fffffd;--ink:#1a2824;--mute:#62726c;--line:#d8dbd1;--acc:#0b6b57;--accfg:#fff;--ok:#0b6b57;--okbg:#dff0e9;--warn:#855a00;--warnbg:#f8ecc9;--bad:#a8261e;--badbg:#f7dcd8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101715;--panel:#17211e;--ink:#e6eeea;--mute:#93a59e;--line:#2b3a35;--acc:#4fc3a4;--accfg:#06241c;--ok:#6fd8b8;--okbg:#17372e;--warn:#f0c35a;--warnbg:#3a2f12;--bad:#ff9a90;--badbg:#412220}}
+:root[data-theme="dark"]{--bg:#101715;--panel:#17211e;--ink:#e6eeea;--mute:#93a59e;--line:#2b3a35;--acc:#4fc3a4;--accfg:#06241c;--ok:#6fd8b8;--okbg:#17372e;--warn:#f0c35a;--warnbg:#3a2f12;--bad:#ff9a90;--badbg:#412220}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Familjen Grotesk",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.9rem;line-height:1.1;margin:8px 0 4px;letter-spacing:-.02em}
+.sub{color:var(--mute);margin:0 0 18px}
+[role=tablist]{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+[role=tab]{font:inherit;font-weight:600;background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);padding:10px 14px;cursor:pointer;margin-bottom:-1px}
+[role=tab][aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:block;font-weight:600;margin-bottom:6px}
+textarea{width:100%;min-height:150px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+button.b{font:inherit;font-weight:600;border-radius:6px;padding:9px 16px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+button.b.p{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+button.b:disabled{opacity:.45;cursor:default}
+.chk{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:.95rem}
+.sum{font-weight:600;margin:14px 0 6px;min-height:1.5em}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}
+tr:last-child td{border-bottom:0}
+td.m{font:13.5px ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.chip{display:inline-block;padding:1px 9px;border-radius:99px;font-size:.85rem;font-weight:600;white-space:nowrap}
+.valid{background:var(--okbg);color:var(--ok)}.risky{background:var(--warnbg);color:var(--warn)}.invalid{background:var(--badbg);color:var(--bad)}
+.note{color:var(--mute);font-size:.92rem;margin-top:14px;max-width:62ch}
+</style>
+</head>
+<body>
+<main>
+<h1>Mailbench</h1>
+<p class="sub">Pull emails out of text, check them, or work out where someone’s address likely is.</p>
+
+<div role="tablist" aria-label="Tools">
+<button role="tab" data-t="ex" aria-selected="true">Extract</button>
+<button role="tab" data-t="ve" aria-selected="false">Verify</button>
+<button role="tab" data-t="fi" aria-selected="false">Find</button>
+</div>
+
+<section id="ex">
+<label for="exIn">Paste text, a web page’s source or a CSV</label>
+<textarea id="exIn" placeholder="Contact: ada@example.com, or ada [at] example [dot] com"></textarea>
+<div class="row">
+<input type="file" id="exFile" accept=".txt,.csv,.html,.htm,.json,.md,.eml" aria-label="Load a text file">
+<label class="chk"><input type="checkbox" id="exUniq" checked> Remove duplicates</label>
+</div>
+<div class="row"><button class="b p" id="exGo">Extract emails</button><button class="b" id="exCopy" disabled>Copy list</button><button class="b" id="exSend" disabled>Verify these</button></div>
+<div class="sum" id="exSum"></div><div id="exOut"></div>
+<p class="note">Also catches “name [at] site [dot] com” style spellings. Nothing leaves your browser.</p>
+</section>
+
+<section id="ve" hidden>
+<label for="veIn">One email per line</label>
+<textarea id="veIn" placeholder="ada@gmial.com&#10;info@acme.ng&#10;test@mailinator.com"></textarea>
+<div class="row"><button class="b p" id="veGo">Verify emails</button><button class="b" id="veCopy" disabled>Copy valid only</button></div>
+<div class="sum" id="veSum"></div><div id="veOut"></div>
+<p class="note">Checks spelling rules, domain format, common domain typos, disposable inboxes and role addresses (info@, sales@). It can’t confirm a mailbox exists: that needs a DNS and SMTP check from a server, which a browser page can’t do.</p>
+</section>
+
+<section id="fi" hidden>
+<label for="fiIn">One person per line: full name, company domain</label>
+<textarea id="fiIn" placeholder="Ada Okafor, acme.com&#10;Tunde Bello, https://www.example.ng"></textarea>
+<div class="row"><button class="b p" id="fiGo">Find likely emails</button><button class="b" id="fiCopy" disabled>Copy all</button></div>
+<div class="sum" id="fiSum"></div><div id="fiOut"></div>
+<p class="note">These are guesses built from the naming patterns companies use most. Run the ones you plan to use through a server-side verifier before sending.</p>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const DISP=new Set("mailinator.com,guerrillamail.com,10minutemail.com,tempmail.com,temp-mail.org,yopmail.com,trashmail.com,sharklasers.com,getnada.com,throwawaymail.com,maildrop.cc,dispostable.com,fakeinbox.com,mintemail.com,moakt.com,burnermail.io,mohmal.com,emailondeck.com".split(","));
+const ROLE=new Set("admin,info,support,sales,contact,hello,help,office,billing,postmaster,webmaster,noreply,no-reply,abuse,team,hr,careers,marketing,enquiries,service".split(","));
+const FREE=new Set("gmail.com,yahoo.com,outlook.com,hotmail.com,icloud.com,aol.com,proton.me,protonmail.com,zoho.com,gmx.com,live.com,yandex.com".split(","));
+const POP=["gmail.com","yahoo.com","outlook.com","hotmail.com","icloud.com","aol.com","live.com","protonmail.com","yahoo.co.uk","gmx.com"];
+const RE=/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/g;
+const state={ex:[],ve:[],fi:[]};
+
+function show(n){document.querySelectorAll('[role=tab]').forEach(t=>t.setAttribute('aria-selected',t.dataset.t===n));document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==n)}
+document.querySelectorAll('[role=tab]').forEach(t=>t.onclick=()=>show(t.dataset.t));
+
+async function copy(text,btn){try{await navigator.clipboard.writeText(text)}catch(e){const a=document.createElement('textarea');a.value=text;document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(_){}a.remove()}const o=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=o,1200)}
+function table(el,head,rows){el.innerHTML=rows.length?'<div class="scroll"><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.join('')+'</tr>').join('')+'</tbody></table></div>':''}
+const mono=v=>'<td class="m">'+esc(v)+'</td>',txt=v=>'<td>'+v+'</td>';
+
+/* Extract */
+function extract(t){t=t.replace(/mailto:/gi,' ').replace(/\s*[\[\(\{<]\s*at\s*[\]\)\}>]\s*/gi,'@').replace(/\s*[\[\(\{<]\s*dot\s*[\]\)\}>]\s*/gi,'.');return(t.match(RE)||[]).map(e=>e.replace(/^[._%+\-]+/,'').toLowerCase())}
+$('#exGo').onclick=()=>{let l=extract($('#exIn').value);const all=l.length;if($('#exUniq').checked)l=[...new Set(l)];state.ex=l;
+$('#exSum').textContent=all?`${l.length} email${l.length==1?'':'s'} found`+(all>l.length?` (${all-l.length} duplicate${all-l.length==1?'':'s'} removed)`:''):'No emails found in that text.';
+table($('#exOut'),['Email','Domain'],l.map(e=>[mono(e),txt(esc(e.split('@')[1]))]));$('#exCopy').disabled=$('#exSend').disabled=!l.length};
+$('#exCopy').onclick=e=>copy(state.ex.join('\n'),e.target);
+$('#exSend').onclick=()=>{$('#veIn').value=state.ex.join('\n');show('ve');$('#veGo').click()};
+$('#exFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#exIn').value=r.result;$('#exGo').click()};r.readAsText(f)};
+
+/* Verify */
+function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i,...Array(b.length).fill(0)]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return d[a.length][b.length]}
+function check(raw,seen){const e=raw.trim().toLowerCase(),m=e.match(/^([^@\s]+)@([^@\s]+)$/);
+if(!m)return{e:raw.trim(),s:'invalid',n:['Needs exactly one @ with text on both sides']};
+const[,l,d]=m,bad=[],risk=[],lab=d.split('.');
+if(!/^[a-z0-9!#$%&'*+/=?^_`{|}~.\-]+$/.test(l))bad.push('Name part has characters email doesn’t allow');
+if(/^\.|\.$|\.\./.test(l))bad.push('Dots can’t start, end or repeat in the name part');
+if(l.length>64||e.length>254)bad.push('Address is too long');
+if(lab.length<2)bad.push('Domain needs a dot, like example.com');
+else{if(lab.some(x=>!/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?$/.test(x)))bad.push('Domain has an invalid part');
+if(!/^[a-z]{2,24}$/.test(lab[lab.length-1]))bad.push('Top-level domain looks wrong')}
+if(bad.length)return{e:raw.trim(),s:'invalid',n:bad};
+if(DISP.has(d))risk.push('Disposable inbox provider');
+if(ROLE.has(l.split('+')[0]))risk.push('Role address, likely a shared inbox');
+if(!POP.includes(d)){const c=POP.find(p=>lev(d,p)<=2&&Math.abs(p.length-d.length)<=2);if(c)risk.push('Did you mean '+l+'@'+c+'?')}
+if(seen.has(e))risk.push('Duplicate in this list');seen.add(e);
+if(FREE.has(d)&&!risk.length)return{e,s:'valid',n:['Free email provider']};
+return{e,s:risk.length?'risky':'valid',n:risk.length?risk:['Looks well formed']}}
+$('#veGo').onclick=()=>{const seen=new Set(),r=$('#veIn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean).map(x=>check(x,seen));state.ve=r;
+const c=k=>r.filter(x=>x.s==k).length;$('#veSum').textContent=r.length?`${r.length} checked: ${c('valid')} valid, ${c('risky')} risky, ${c('invalid')} invalid`:'Add at least one email.';
+table($('#veOut'),['Email','Status','Notes'],r.map(x=>[mono(x.e),txt('<span class="chip '+x.s+'">'+x.s+'</span>'),txt(x.n.map(esc).join('<br>'))]));$('#veCopy').disabled=!r.some(x=>x.s=='valid')};
+$('#veCopy').onclick=e=>copy(state.ve.filter(x=>x.s=='valid').map(x=>x.e).join('\n'),e.target);
+
+/* Find */
+const PAT=[["first.last",(f,l)=>f+'.'+l,"Very common"],["flast",(f,l)=>f[0]+l,"Very common"],["first",f=>f,"Common"],["firstlast",(f,l)=>f+l,"Common"],["f.last",(f,l)=>f[0]+'.'+l,"Common"],["firstl",(f,l)=>f+l[0],"Less common"],["last",(f,l)=>l,"Less common"],["first_last",(f,l)=>f+'_'+l,"Less common"],["last.first",(f,l)=>l+'.'+f,"Rare"],["lastf",(f,l)=>l+f[0],"Rare"]];
+const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]/g,'');
+$('#fiGo').onclick=()=>{const rows=[],out=[];
+$('#fiIn').value.split('\n').map(x=>x.trim()).filter(Boolean).forEach(line=>{const i=line.lastIndexOf(',');if(i<0)return;
+const names=line.slice(0,i).trim().split(/\s+/),dom=line.slice(i+1).trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[\/?#].*$/,'').replace(/^@/,'');
+const f=clean(names[0]||''),l=names.length>1?clean(names[names.length-1]):'';
+if(!f||!/^[a-z0-9\-]+(\.[a-z0-9\-]+)+$/.test(dom))return;
+PAT.forEach(([n,fn,k])=>{if(!l&&n!='first')return;const em=fn(f,l)+'@'+dom;out.push(em);rows.push([mono(em),txt(esc(names.join(' '))),txt(n),txt(k)])})});
+state.fi=out;$('#fiSum').textContent=rows.length?`${rows.length} candidate addresses`:'Use the format: Full Name, domain.com (one per line).';
+table($('#fiOut'),['Email','Person','Pattern','How common'],rows);$('#fiCopy').disabled=!rows.length};
+$('#fiCopy').onclick=e=>copy(state.fi.join('\n'),e.target);
+</script>
+</body>
+</html>
