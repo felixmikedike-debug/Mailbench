@@ -36,6 +36,7 @@ td.m{font:13.5px ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
 .chip{display:inline-block;padding:1px 9px;border-radius:99px;font-size:.85rem;font-weight:600;white-space:nowrap}
 .valid{background:var(--okbg);color:var(--ok)}.risky{background:var(--warnbg);color:var(--warn)}.invalid{background:var(--badbg);color:var(--bad)}
 .note{color:var(--mute);font-size:.92rem;margin-top:14px;max-width:62ch}
+.seg{border:1px solid var(--line);border-radius:6px;background:var(--panel);margin-bottom:10px}.sh{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}.sh span.c{color:var(--mute);flex:1}.sl{padding:8px 12px;font:13.5px/1.7 ui-monospace,Menlo,Consolas,monospace;word-break:break-all}select,input[type=number]{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 10px}input[type=number]{width:5.5em}
 </style>
 </head>
 <body>
@@ -47,6 +48,7 @@ td.m{font:13.5px ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
 <button role="tab" data-t="ex" aria-selected="true">Extract</button>
 <button role="tab" data-t="ve" aria-selected="false">Verify</button>
 <button role="tab" data-t="fi" aria-selected="false">Find</button>
+<button role="tab" data-t="sv" aria-selected="false">Saved <span id="svN"></span></button>
 </div>
 
 <section id="ex">
@@ -72,9 +74,16 @@ td.m{font:13.5px ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
 <section id="fi" hidden>
 <label for="fiIn">One person per line: full name, company domain</label>
 <textarea id="fiIn" placeholder="Ada Okafor, acme.com&#10;Tunde Bello, https://www.example.ng"></textarea>
-<div class="row"><button class="b p" id="fiGo">Find likely emails</button><button class="b" id="fiCopy" disabled>Copy all</button></div>
+<div class="row"><button class="b p" id="fiGo">Find likely emails</button><button class="b" id="fiCopy" disabled>Copy all</button><button class="b" id="fiSave" disabled>Save to list</button></div>
 <div class="sum" id="fiSum"></div><div id="fiOut"></div>
 <p class="note">These are guesses built from the naming patterns companies use most. Run the ones you plan to use through a server-side verifier before sending.</p>
+</section>
+<section id="sv" hidden>
+<div class="row"><label class="chk" for="svFilter">Show</label><select id="svFilter"><option value="all">All</option><option value="valid">Valid</option><option value="risky">Risky</option><option value="invalid">Invalid</option><option value="new">Unchecked</option></select><label class="chk" for="svSize">Segment size</label><input id="svSize" type="number" min="1" value="20"></div>
+<div class="row"><button class="b p" id="svCopyAll" disabled>Copy shown</button><button class="b" id="svRmBad" disabled>Remove invalid</button><button class="b" id="svClear" disabled>Clear all</button></div>
+<div class="sum" id="svSum"></div><div id="svOut"></div>
+<p class="note" id="svWarn" hidden>Your browser blocked saving here, so this list will be lost when the page closes. Copy it out first.</p>
+<p class="note">Emails you extract or verify are saved here automatically; use Save to list on the Find tab. The list lives in this browser only, so clearing site data or switching devices starts you from empty.</p>
 </section>
 </main>
 <script>
@@ -98,7 +107,7 @@ const mono=v=>'<td class="m">'+esc(v)+'</td>',txt=v=>'<td>'+v+'</td>';
 function extract(t){t=t.replace(/mailto:/gi,' ').replace(/\s*[\[\(\{<]\s*at\s*[\]\)\}>]\s*/gi,'@').replace(/\s*[\[\(\{<]\s*dot\s*[\]\)\}>]\s*/gi,'.');return(t.match(RE)||[]).map(e=>e.replace(/^[._%+\-]+/,'').toLowerCase())}
 $('#exGo').onclick=()=>{let l=extract($('#exIn').value);const all=l.length;if($('#exUniq').checked)l=[...new Set(l)];state.ex=l;
 $('#exSum').textContent=all?`${l.length} email${l.length==1?'':'s'} found`+(all>l.length?` (${all-l.length} duplicate${all-l.length==1?'':'s'} removed)`:''):'No emails found in that text.';
-table($('#exOut'),['Email','Domain'],l.map(e=>[mono(e),txt(esc(e.split('@')[1]))]));$('#exCopy').disabled=$('#exSend').disabled=!l.length};
+table($('#exOut'),['Email','Domain'],l.map(e=>[mono(e),txt(esc(e.split('@')[1]))]));$('#exCopy').disabled=$('#exSend').disabled=!l.length;save(l.map(e=>({e})))};
 $('#exCopy').onclick=e=>copy(state.ex.join('\n'),e.target);
 $('#exSend').onclick=()=>{$('#veIn').value=state.ex.join('\n');show('ve');$('#veGo').click()};
 $('#exFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#exIn').value=r.result;$('#exGo').click()};r.readAsText(f)};
@@ -123,7 +132,7 @@ if(FREE.has(d)&&!risk.length)return{e,s:'valid',n:['Free email provider']};
 return{e,s:risk.length?'risky':'valid',n:risk.length?risk:['Looks well formed']}}
 $('#veGo').onclick=()=>{const seen=new Set(),r=$('#veIn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean).map(x=>check(x,seen));state.ve=r;
 const c=k=>r.filter(x=>x.s==k).length;$('#veSum').textContent=r.length?`${r.length} checked: ${c('valid')} valid, ${c('risky')} risky, ${c('invalid')} invalid`:'Add at least one email.';
-table($('#veOut'),['Email','Status','Notes'],r.map(x=>[mono(x.e),txt('<span class="chip '+x.s+'">'+x.s+'</span>'),txt(x.n.map(esc).join('<br>'))]));$('#veCopy').disabled=!r.some(x=>x.s=='valid')};
+table($('#veOut'),['Email','Status','Notes'],r.map(x=>[mono(x.e),txt('<span class="chip '+x.s+'">'+x.s+'</span>'),txt(x.n.map(esc).join('<br>'))]));$('#veCopy').disabled=!r.some(x=>x.s=='valid');save(r.map(x=>({e:x.e,s:x.s})))};
 $('#veCopy').onclick=e=>copy(state.ve.filter(x=>x.s=='valid').map(x=>x.e).join('\n'),e.target);
 
 /* Find */
@@ -136,8 +145,26 @@ const f=clean(names[0]||''),l=names.length>1?clean(names[names.length-1]):'';
 if(!f||!/^[a-z0-9\-]+(\.[a-z0-9\-]+)+$/.test(dom))return;
 PAT.forEach(([n,fn,k])=>{if(!l&&n!='first')return;const em=fn(f,l)+'@'+dom;out.push(em);rows.push([mono(em),txt(esc(names.join(' '))),txt(n),txt(k)])})});
 state.fi=out;$('#fiSum').textContent=rows.length?`${rows.length} candidate addresses`:'Use the format: Full Name, domain.com (one per line).';
-table($('#fiOut'),['Email','Person','Pattern','How common'],rows);$('#fiCopy').disabled=!rows.length};
+table($('#fiOut'),['Email','Person','Pattern','How common'],rows);$('#fiCopy').disabled=$('#fiSave').disabled=!rows.length};
 $('#fiCopy').onclick=e=>copy(state.fi.join('\n'),e.target);
+/* Saved list */
+const KEY='mailbench:v1';let store=[],filt='all',seg=20,armed=null;
+try{const j=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(j))store=j.filter(x=>x&&typeof x.e=='string')}catch(e){}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){$('#svWarn').hidden=false}}
+function save(items){const m=new Map(store.map(x=>[x.e,x]));items.forEach(i=>{const e=String(i.e).trim().toLowerCase();if(!e.includes('@'))return;const o=m.get(e);if(o){if(i.s)o.s=i.s}else{const n={e,s:i.s||''};m.set(e,n);store.push(n)}});persist();renderSv()}
+function view(){return store.filter(x=>filt=='all'||(filt=='new'?!x.s:x.s==filt))}
+function renderSv(){$('#svN').textContent=store.length?'('+store.length+')':'';const v=view(),parts=[];for(let i=0;i<v.length;i+=seg)parts.push(v.slice(i,i+seg));
+$('#svSum').textContent=store.length?`${store.length} saved, ${v.length} shown, ${parts.length} segment${parts.length==1?'':'s'} of up to ${seg}`:'Nothing saved yet. Emails you extract or verify land here automatically.';
+$('#svOut').innerHTML=parts.map((p,i)=>`<div class="seg"><div class="sh"><b>Segment ${i+1}</b><span class="c">${p.length} email${p.length==1?'':'s'}</span><button class="b" data-i="${i}">Copy</button></div><div class="sl">${p.map(x=>esc(x.e)+(x.s?` <span class="chip ${x.s}">${x.s}</span>`:'')).join('<br>')}</div></div>`).join('');
+$('#svOut').querySelectorAll('button').forEach(b=>b.onclick=()=>copy(parts[b.dataset.i].map(x=>x.e).join('\n'),b));
+$('#svCopyAll').disabled=!v.length;$('#svRmBad').disabled=!store.some(x=>x.s=='invalid');$('#svClear').disabled=!store.length}
+$('#svFilter').onchange=e=>{filt=e.target.value;renderSv()};
+$('#svSize').oninput=e=>{seg=Math.max(1,parseInt(e.target.value)||20);renderSv()};
+$('#svCopyAll').onclick=e=>copy(view().map(x=>x.e).join('\n'),e.target);
+$('#svRmBad').onclick=()=>{store=store.filter(x=>x.s!='invalid');persist();renderSv()};
+$('#svClear').onclick=e=>{const b=e.target;if(armed){clearTimeout(armed);armed=null;store=[];persist();b.textContent='Clear all';renderSv();return}b.textContent='Tap again to clear all';armed=setTimeout(()=>{armed=null;b.textContent='Clear all'},3000)};
+$('#fiSave').onclick=e=>{save(state.fi.map(x=>({e:x})));const b=e.target;b.textContent='Saved';setTimeout(()=>b.textContent='Save to list',1200)};
+renderSv();
 </script>
 </body>
 </html>
